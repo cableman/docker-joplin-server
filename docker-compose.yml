@@ -1,0 +1,64 @@
+# itk-version: 3.2.3
+networks:
+  frontend:
+    external: true
+  app:
+    driver: bridge
+    internal: false
+
+services:
+  nginx:
+    image: nginxinc/nginx-unprivileged:alpine
+    networks:
+      - app
+      - frontend
+    depends_on:
+      - joplin
+    ports:
+      - '8080'
+    volumes:
+      - ./.docker/templates:/etc/nginx/templates:ro
+      - .:/app
+    environment:
+      NGINX_FPM_SERVICE: ${COMPOSE_PROJECT_NAME}-phpfpm-1:9000
+      NGINX_WEB_ROOT: /app/web
+      NGINX_PORT: 8080
+      NGINX_MAX_BODY_SIZE: 5M
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=frontend"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}.rule=Host(`${COMPOSE_DOMAIN}`)"
+      # HTTPS config - enable redirect from :80 to :443
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME}.middlewares=redirect-to-https"
+      - "traefik.http.middlewares.redirect-to-https.redirectscheme.scheme=https"
+
+  joplin:
+    image: joplin/server:latest
+    depends_on:
+      - postgres
+    ports:
+      - "22300"
+    networks:
+      - app
+    environment:
+      - APP_PORT=22300
+      - APP_BASE_URL=https://${COMPOSE_DOMAIN:?}
+      - DB_CLIENT=pg
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - POSTGRES_DATABASE=${POSTGRES_DATABASE:-postgres}
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_HOST=postgres
+      - TRANSCRIBE_ENABLED=false
+
+  postgres:
+    image: postgres:17
+    networks:
+      - app
+    ports:
+      - "5432"
+    environment:
+        - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+        - POSTGRES_USER=${POSTGRES_USER:-postgres}
+        - POSTGRES_DB=${POSTGRES_DATABASE:-postgres}
+    volumes:
+        - .docker/data/postgres:/var/lib/postgresql/data
